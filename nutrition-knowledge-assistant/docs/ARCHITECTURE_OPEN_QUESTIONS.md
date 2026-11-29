@@ -84,8 +84,7 @@ This register preserves questions that materially affect implementation, safety,
 - D-011: embedding/chat model defaults require quality and cost evaluation.
 - D-015: insufficient-evidence gating requires calibration.
 - D-019: sync DB access is the MVP default unless measured load justifies change.
-- Stage 4 implementation uses an unbounded pgvector column and stores `dimensions` metadata; D-011 remains open until an embedding model/dimension is selected by evaluation.
-- Clean PostgreSQL apply/rollback is still an environment validation task because Docker/psql are unavailable in the current workspace.
+
 
 ## Resolution protocol
 
