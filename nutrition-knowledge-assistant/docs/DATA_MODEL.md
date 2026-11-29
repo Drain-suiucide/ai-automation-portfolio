@@ -3,7 +3,7 @@
 **Status:** Active (Stage 3)
 **Owner:** Agent 02
 **Last updated:** 2026-11-18
-**Note:** Conceptual model only. No SQL migrations or ORM code in this stage.
+**Note:** Stage 4 persistence implementation exists under `backend/`; this document remains the conceptual contract for the implemented schema.
 
 ---
 
@@ -48,6 +48,8 @@ erDiagram
 | Persistence | Persistent |
 | Sensitivity | Public metadata |
 
+Source-level `license_status`, `license_evidence_url`, `license_reviewed_at`, `recommended`, and `ingestion_eligible` are separate fields. Source eligibility is an additional guard only; it does not authorize a DocumentVersion automatically. Database checks require evidence URL and review timestamp whenever source-level eligibility is true.
+
 ### 2.2 Document
 
 | Field | Notes |
@@ -59,18 +61,31 @@ erDiagram
 | Lifecycle | Logical work identity across versions |
 | Persistence | Persistent |
 
+### 2.3a LicenseEvidence
+
+| Field | Notes |
+|-------|-------|
+| **PK** | `license_evidence_id` (UUID) |
+| Attributes | `document_version_id`, `evidence_uri`, `evidence_type`, `rights_holder`, `permitted_operations` (JSON), `reviewer_role`, `reviewed_at`, `review_outcome`, `decision_notes`, `created_at` |
+| Relationships | N←1 DocumentVersion |
+| Lifecycle | Append-only historical rights evidence; never overwrite a prior review |
+| Constraints | `document_version_id` is required; outcome is controlled; version eligibility still requires item-level fields and repository verification |
+| Persistence | Persistent |
+
 ### 2.3 DocumentVersion
 
 | Field | Notes |
 |-------|-------|
 | **PK** | `document_version_id` (UUID) |
-| Attributes | `document_id`, `version_label`, `published_at` (nullable), `retrieved_at`, `version_url`, `content_hash`, `is_outdated`, `is_active`, `approval_status` (`approved`\|`pending`\|`rejected`), `population_tags` (JSON array), `raw_uri` (path in `data/`), `created_at` |
+| Attributes | `document_id`, `version_label`, `published_at` (nullable), `retrieved_at`, `version_url`, `content_hash`, item-level `license_status`, `license_evidence_url`, `license_reviewed_at`, `reviewer_role`, `ingestion_eligible`, `eligibility_reason`, `is_outdated`, `is_active`, `synthetic_fixture`, `approval_status` (`approved`\|`pending`\|`rejected`), `population_tags`/`topic_tags` (JSON arrays), `raw_uri` (path in `data/`), `created_at` |
 | Relationships | N←1 Document; 1→N Chunk |
 | Uniqueness | (`document_id`, `content_hash`) unique; (`document_id`, `version_label`) unique |
 | Lifecycle | Immutable bytes after approve; deactivate instead of mutate |
 | Versioning | Core versioning entity |
 | Persistence | Persistent |
 | Retention | Keep for audit even if inactive |
+
+Database eligibility is fail-closed: an eligible version must be approved, active, non-synthetic, `license_status=approved_for_kb`, and carry its own non-null evidence URL and review timestamp. `LicenseEvidence` rows preserve append-only version-specific rights reviews; a Source approval does not satisfy this requirement.
 
 ### 2.4 Chunk
 
@@ -90,6 +105,7 @@ erDiagram
 | **PK** | `chunk_id` (UUID, FK) |
 | Attributes | `model_id`, `dimensions`, `vector` (pgvector), `created_at` |
 | Uniqueness | One embedding per chunk per model in MVP (PK chunk_id); multi-model later needs composite key |
+| Dimension policy | Vector dimension remains runtime/provider-configured and provisional under D-011; the initial migration uses unbounded pgvector `Vector()` rather than asserting an unapproved final dimension |
 | Persistence | Persistent |
 | Sensitivity | Non-secret |
 

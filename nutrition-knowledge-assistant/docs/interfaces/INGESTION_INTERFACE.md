@@ -23,7 +23,11 @@ Register sources and ingest approved document versions into versioned chunks + e
 | `jurisdiction` | string \| null | no | |
 | `canonical_url` | string \| null | no | URI |
 | `license_spdx` | string \| null | no | |
-| `license_status` | enum | yes | `approved_for_kb` \| `forbidden` \| `unknown` |
+| `license_status` | enum | yes | `approved_for_kb` \| `review_required` \| `restricted` \| `forbidden` \| `unknown` |
+| `license_evidence_url` | string \| null | no | Evidence for source metadata only; does not authorize a document version |
+| `license_reviewed_at` | string \| null | no | Required when source `ingestion_eligible=true` |
+| `recommended` | bool | yes | Curator recommendation only |
+| `ingestion_eligible` | bool | yes | Must remain false unless source-level evidence is complete; version gate still applies |
 | `license_notes` | string \| null | no | |
 
 Rejects ingest later if `license_status != approved_for_kb`.
@@ -50,6 +54,11 @@ Rejects ingest later if `license_status != approved_for_kb`.
 | `is_outdated` | bool | no | default false |
 | `population_tags` | string[] | no | |
 | `approval_status` | enum | no | default `approved` for operator-submitted MVP |
+| `license_status` | enum | yes | Version-specific rights outcome; `unknown`/`review_required`/`restricted`/`forbidden` fail closed |
+| `license_evidence_url` | string | conditional | Required for an eligible version |
+| `license_reviewed_at` | string | conditional | Required for an eligible version |
+| `ingestion_eligible` | bool | yes | Must be explicitly true only after version-level rights review; source approval does not propagate |
+| `synthetic_fixture` | bool | yes | Production ingestion must reject `true` |
 
 Auth: `Authorization: Bearer <OPERATOR_API_TOKEN>` (D-014).
 
