@@ -90,3 +90,4 @@ This matrix maps every functional requirement (FR) and every acceptance criterio
 - Citation validity is a runtime hard gate; citation support and groundedness are evaluation metrics in the MVP per D-016.
 - A mapped stage is an ownership/dependency indication, not a claim that the stage is complete.
 - FR-032 is intentionally later than the MVP core because the PRD marks it Could; the data model keeps an extensible `FeedbackEvent`.
+

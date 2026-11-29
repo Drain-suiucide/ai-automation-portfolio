@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "synthetic_fixture": true,
+  "not_for_production_ingestion": true,
+  "documents": [
+    {
+      "fixture_id": "fixture-general-pattern-a",
+      "synthetic_fixture": true,
+      "source_type": "synthetic_fixture",
+      "authority": "SYNTHETIC_DEMO",
+      "source_name": "Synthetic Nutrition Example A",
+      "jurisdiction": "none",
+      "canonical_url": null,
+      "license_status": "approved_for_kb",
+      "license_evidence_uri": "internal:synthetic-generated-content",
+      "ingestion_eligible": false,
+      "version_label": "fixture-v1",
+      "content": "Synthetic demo text: a balanced eating pattern includes a variety of foods. This sentence is invented for software tests and is not a recommendation from any real authority."
+    },
+    {
+      "fixture_id": "fixture-general-pattern-b",
+      "synthetic_fixture": true,
+      "source_type": "synthetic_fixture",
+      "authority": "SYNTHETIC_DEMO",
+      "source_name": "Synthetic Nutrition Example B",
+      "jurisdiction": "none",
+      "canonical_url": null,
+      "license_status": "approved_for_kb",
+      "license_evidence_uri": "internal:synthetic-generated-content",
+      "ingestion_eligible": false,
+      "version_label": "fixture-v1",
+      "content": "Synthetic demo text: some invented food patterns differ in emphasis. This fabricated passage exists only to test conflict presentation and does not describe WHO, USDA, or any real source."
+    }
+  ]
+}

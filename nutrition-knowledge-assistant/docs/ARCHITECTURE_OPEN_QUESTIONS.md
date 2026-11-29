@@ -85,6 +85,7 @@ This register preserves questions that materially affect implementation, safety,
 - D-015: insufficient-evidence gating requires calibration.
 - D-019: sync DB access is the MVP default unless measured load justifies change.
 
+
 ## Resolution protocol
 
 When an open question is resolved, add a new decision with the next available `D-XXX` identifier, update affected interface documents in the same change, and record the dependent agents/stages. Do not silently convert a recommendation into an approved requirement.

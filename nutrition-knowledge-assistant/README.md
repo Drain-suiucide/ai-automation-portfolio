@@ -2,7 +2,7 @@
 
 RAG-based informational assistant for **general nutrition questions**, grounded in a curated knowledge base of official recommendations and scientific publications.
 
-**Current status: Stage 3 (Architecture) documentation complete. Not a working product yet.**
+
 
 This repository folder contains project governance and product/safety requirements. There is no runnable API, database, ingestion pipeline, or UI at this stage.
 

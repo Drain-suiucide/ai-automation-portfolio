@@ -23,7 +23,7 @@ Register sources and ingest approved document versions into versioned chunks + e
 | `jurisdiction` | string \| null | no | |
 | `canonical_url` | string \| null | no | URI |
 | `license_spdx` | string \| null | no | |
-| `license_status` | enum | yes | `approved_for_kb` \| `forbidden` \| `unknown` |
+
 | `license_notes` | string \| null | no | |
 
 Rejects ingest later if `license_status != approved_for_kb`.
@@ -50,6 +50,7 @@ Rejects ingest later if `license_status != approved_for_kb`.
 | `is_outdated` | bool | no | default false |
 | `population_tags` | string[] | no | |
 | `approval_status` | enum | no | default `approved` for operator-submitted MVP |
+
 
 Auth: `Authorization: Bearer <OPERATOR_API_TOKEN>` (D-014).
 

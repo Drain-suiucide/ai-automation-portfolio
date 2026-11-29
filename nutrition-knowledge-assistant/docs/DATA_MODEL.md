@@ -3,7 +3,7 @@
 **Status:** Active (Stage 3)
 **Owner:** Agent 02
 **Last updated:** 2026-11-18
-**Note:** Conceptual model only. No SQL migrations or ORM code in this stage.
+n
 
 ---
 
@@ -48,6 +48,7 @@ erDiagram
 | Persistence | Persistent |
 | Sensitivity | Public metadata |
 
+
 ### 2.2 Document
 
 | Field | Notes |
@@ -59,18 +60,20 @@ erDiagram
 | Lifecycle | Logical work identity across versions |
 | Persistence | Persistent |
 
+
 ### 2.3 DocumentVersion
 
 | Field | Notes |
 |-------|-------|
 | **PK** | `document_version_id` (UUID) |
-| Attributes | `document_id`, `version_label`, `published_at` (nullable), `retrieved_at`, `version_url`, `content_hash`, `is_outdated`, `is_active`, `approval_status` (`approved`\|`pending`\|`rejected`), `population_tags` (JSON array), `raw_uri` (path in `data/`), `created_at` |
+
 | Relationships | N←1 Document; 1→N Chunk |
 | Uniqueness | (`document_id`, `content_hash`) unique; (`document_id`, `version_label`) unique |
 | Lifecycle | Immutable bytes after approve; deactivate instead of mutate |
 | Versioning | Core versioning entity |
 | Persistence | Persistent |
 | Retention | Keep for audit even if inactive |
+
 
 ### 2.4 Chunk
 
@@ -90,6 +93,7 @@ erDiagram
 | **PK** | `chunk_id` (UUID, FK) |
 | Attributes | `model_id`, `dimensions`, `vector` (pgvector), `created_at` |
 | Uniqueness | One embedding per chunk per model in MVP (PK chunk_id); multi-model later needs composite key |
+
 | Persistence | Persistent |
 | Sensitivity | Non-secret |
 
