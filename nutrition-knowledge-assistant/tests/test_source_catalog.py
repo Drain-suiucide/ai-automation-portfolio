@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import urlparse
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = PROJECT_ROOT / "data" / "sources" / "catalog.json"
@@ -13,7 +14,7 @@ REQUIRED_SOURCE_FIELDS = {
     "jurisdiction",
     "canonical_url",
     "license_status",
-    "license_evidence_uri",
+    "license_evidence_url",
     "license_reviewed_at",
     "reviewer_role",
     "recommended",
@@ -23,6 +24,13 @@ REQUIRED_SOURCE_FIELDS = {
     "last_reviewed_at",
     "next_review_at",
 }
+
+
+def is_valid_evidence_reference(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme in {"https", "http", "internal"} and bool(
+        parsed.path or parsed.netloc
+    )
 
 
 def load_json(path: Path) -> dict:
@@ -46,6 +54,9 @@ def test_each_catalog_entry_has_provenance_and_review_metadata() -> None:
     assert catalog["sources"]
     for source in catalog["sources"]:
         assert REQUIRED_SOURCE_FIELDS <= source.keys()
+        assert "license_evidence_uri" not in source
+        evidence_url = source["license_evidence_url"]
+        assert evidence_url is None or is_valid_evidence_reference(evidence_url)
         assert source["source_id"]
         assert source["canonical_url"].startswith("https://")
         assert source["last_reviewed_at"]
