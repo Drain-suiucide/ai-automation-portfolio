@@ -2,7 +2,7 @@
 
 RAG-based informational assistant for **general nutrition questions**, grounded in a curated knowledge base of official recommendations and scientific publications.
 
-
+**Current status: Stage 4.1 persistence/licensing hardening implemented; PostgreSQL CI validation pending. Not a working product yet.**
 
 This repository folder contains project governance and product/safety requirements. There is no runnable API, database, ingestion pipeline, or UI at this stage.
 
@@ -65,7 +65,7 @@ nutrition-knowledge-assistant/
 └── tests/                    # Future automated tests
 ```
 
-Application packages (`backend/`, `frontend/`, etc.) will be introduced by Architecture (Agent 02) and implementing agents — **not invented here**.
+Application packages (`backend/`, `frontend/`, etc.) are introduced by Architecture and implementing agents. The current backend contains persistence and licensing-hardening foundations only; it does not implement the full application.
 
 ---
 
@@ -94,11 +94,11 @@ Application packages (`backend/`, `frontend/`, etc.) will be introduced by Archi
 ## Roadmap (summary)
 
 1. Project Setup ← complete
-2. Product Requirements ← **current complete**
-3. Architecture ← next
-4. Knowledge Sources
-5. Database & Infrastructure
-6. Ingestion
+2. Product Requirements ← complete
+3. Architecture ← complete
+4. Knowledge Sources + Database & Infrastructure ← complete
+4.1 Persistence & Licensing Hardening ← implemented; PostgreSQL CI pending
+5. Ingestion
 7. Retrieval
 8. Generation & Citations
 9. Safety
@@ -131,6 +131,9 @@ This project lives inside the `ai-portfolio` repository as `nutrition-knowledge-
 
 ---
 
-## Next step
+## Current handoffs
 
-**Agent 02 — Architecture** should produce system design and shared interfaces. See [`docs/handoffs/AGENT_01_HANDOFF.md`](docs/handoffs/AGENT_01_HANDOFF.md).
+- Stage 4 source catalog and persistence: [`docs/handoffs/AGENT_03_04_HANDOFF.md`](docs/handoffs/AGENT_03_04_HANDOFF.md)
+- Stage 4.1 persistence and licensing hardening: [`docs/handoffs/AGENT_04_HARDENING_HANDOFF.md`](docs/handoffs/AGENT_04_HARDENING_HANDOFF.md)
+
+Agent 05 must wait for the PostgreSQL hardening workflow to pass before implementing ingestion.
