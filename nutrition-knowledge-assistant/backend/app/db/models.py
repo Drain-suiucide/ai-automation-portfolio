@@ -41,6 +41,15 @@ class Source(Base):
             ")",
             name="source_license_status_allowed",
         ),
+        CheckConstraint(
+            "NOT synthetic_fixture OR (source_kind = 'synthetic_fixture' "
+            "AND NOT ingestion_eligible)",
+            name="source_synthetic_fixture_consistent",
+        ),
+        CheckConstraint(
+            "source_kind <> 'synthetic_fixture' OR synthetic_fixture",
+            name="source_kind_synthetic_fixture_consistent",
+        ),
         Index("ix_sources_authority_jurisdiction", "authority", "jurisdiction"),
     )
 
@@ -121,6 +130,10 @@ class DocumentVersion(Base):
             "approval_status IN ('approved', 'pending', 'rejected')",
             name="document_versions_approval_status_allowed",
         ),
+        CheckConstraint(
+            "NOT synthetic_fixture OR source_kind = 'synthetic_fixture'",
+            name="document_versions_synthetic_source_kind_consistent",
+        ),
         Index(
             "ix_document_versions_retrieval_eligible",
             "is_active",
@@ -153,6 +166,7 @@ class DocumentVersion(Base):
     is_outdated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     synthetic_fixture: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_kind: Mapped[str] = mapped_column(String(64), nullable=False, default="candidate")
     population_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     topic_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     raw_uri: Mapped[str | None] = mapped_column(String(2048))
@@ -180,7 +194,10 @@ class LicenseEvidence(Base):
             name="license_evidence_review_outcome_allowed",
         ),
         Index(
-            "ix_license_evidence_document_version_reviewed", "document_version_id", "reviewed_at"
+            "ix_license_evidence_document_version_latest",
+            "document_version_id",
+            "reviewed_at",
+            "license_evidence_id",
         ),
     )
 

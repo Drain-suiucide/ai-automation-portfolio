@@ -148,6 +148,16 @@ def test_default_retrieval_index_covers_active_and_approved_versions() -> None:
     )
 
 
+def test_synthetic_source_constraints_are_declared() -> None:
+    names = {constraint.name for constraint in Source.__table__.constraints}
+    assert "ck_sources_source_synthetic_fixture_consistent" in names
+    assert "ck_sources_source_kind_synthetic_fixture_consistent" in names
+
+
+def test_document_version_has_source_kind_for_synthetic_consistency() -> None:
+    assert "source_kind" in DocumentVersion.__table__.c
+
+
 def test_license_evidence_review_timestamp_uses_timezone_aware_datetime() -> None:
     reviewed_at = datetime.now(UTC)
     assert reviewed_at.tzinfo is not None
