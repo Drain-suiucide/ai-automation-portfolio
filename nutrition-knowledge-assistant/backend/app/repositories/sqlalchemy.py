@@ -53,8 +53,7 @@ class SqlAlchemyDocumentRepository:
             select(LicenseEvidence)
             .where(LicenseEvidence.document_version_id == document_version_id)
             .order_by(
-                LicenseEvidence.reviewed_at.desc(),
-                LicenseEvidence.license_evidence_id.desc(),
+                LicenseEvidence.decision_sequence.desc(),
             )
             .limit(1)
         ).first()
@@ -88,8 +87,7 @@ class SqlAlchemyDocumentRepository:
             select(LicenseEvidence.license_evidence_id)
             .where(LicenseEvidence.document_version_id == DocumentVersion.document_version_id)
             .order_by(
-                LicenseEvidence.reviewed_at.desc(),
-                LicenseEvidence.license_evidence_id.desc(),
+                LicenseEvidence.decision_sequence.desc(),
             )
             .limit(1)
             .correlate_except(LicenseEvidence)

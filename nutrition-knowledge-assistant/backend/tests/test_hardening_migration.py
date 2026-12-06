@@ -1,12 +1,15 @@
 from pathlib import Path
 
-MIGRATION = (
+MIGRATION_0002 = (
     Path(__file__).parents[1] / "alembic" / "versions" / "0002_persistence_rights_hardening.py"
+)
+MIGRATION_0003 = (
+    Path(__file__).parents[1] / "alembic" / "versions" / "0003_license_evidence_jsonb_sequence.py"
 )
 
 
 def test_hardening_migration_has_latest_rights_and_immutability_triggers() -> None:
-    text = MIGRATION.read_text(encoding="utf-8")
+    text = MIGRATION_0002.read_text(encoding="utf-8")
     for marker in (
         "latest_license_evidence_is_eligible",
         "enforce_hardened_rights_gate",
@@ -19,13 +22,13 @@ def test_hardening_migration_has_latest_rights_and_immutability_triggers() -> No
 
 
 def test_hardening_downgrade_does_not_drop_vector_extension() -> None:
-    text = MIGRATION.read_text(encoding="utf-8")
+    text = MIGRATION_0002.read_text(encoding="utf-8")
     downgrade = text.split("def downgrade()", maxsplit=1)[1]
     assert "DROP EXTENSION" not in downgrade
 
 
 def test_rights_gate_is_explicitly_fail_closed_for_missing_latest_evidence() -> None:
-    text = MIGRATION.read_text(encoding="utf-8")
+    text = MIGRATION_0002.read_text(encoding="utf-8")
 
     assert "latest.review_outcome IS DISTINCT FROM 'approved_for_kb'" in text
     assert "latest.permitted_operations IS NULL" in text
@@ -33,6 +36,34 @@ def test_rights_gate_is_explicitly_fail_closed_for_missing_latest_evidence() -> 
 
 
 def test_required_operations_are_explicit_in_migration() -> None:
-    text = MIGRATION.read_text(encoding="utf-8")
+    text = MIGRATION_0002.read_text(encoding="utf-8")
     for operation in ("store", "normalize", "embed", "retrieve", "cite"):
         assert operation in text
+
+
+def test_migration_converts_operations_to_jsonb_and_adds_sequence() -> None:
+    text = MIGRATION_0003.read_text(encoding="utf-8")
+
+    assert "JSONB" in text
+    assert "decision_sequence" in text
+    assert "Identity" in text
+    assert "uq_license_evidence_document_version_decision_sequence" in text
+    assert "ORDER BY le.decision_sequence DESC" in text
+
+
+def test_migration_validates_operation_array_shape_and_items() -> None:
+    text = MIGRATION_0003.read_text(encoding="utf-8")
+
+    assert "jsonb_typeof(p_operations)" in text
+    assert "jsonb_array_elements" in text
+    assert "IS DISTINCT FROM 'string'" in text
+    assert "license_operations_satisfy" in text
+
+
+def test_migration_downgrade_preserves_vector_extension_and_0002_function() -> None:
+    text = MIGRATION_0003.read_text(encoding="utf-8")
+
+    downgrade = text.split("def downgrade()", maxsplit=1)[1]
+    assert "DROP EXTENSION" not in downgrade
+    assert "DROP FUNCTION IF EXISTS enforce_hardened_rights_gate()" not in downgrade
+    assert "CREATE OR REPLACE FUNCTION enforce_hardened_rights_gate()" in downgrade

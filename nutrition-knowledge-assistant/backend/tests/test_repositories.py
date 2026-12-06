@@ -115,6 +115,8 @@ def test_approved_version_requires_approved_evidence_and_is_listed() -> None:
         session.flush()
         session.add(
             LicenseEvidence(
+                license_evidence_id=uuid4(),
+                decision_sequence=1,
                 document_version_id=version.document_version_id,
                 evidence_uri="https://example.invalid/version-rights",
                 evidence_type="terms",
@@ -169,6 +171,7 @@ def test_latest_restricted_evidence_revokes_prior_approval() -> None:
             [
                 LicenseEvidence(
                     license_evidence_id=uuid4(),
+                    decision_sequence=1,
                     document_version_id=version.document_version_id,
                     evidence_uri="https://example.invalid/approved",
                     evidence_type="terms",
@@ -179,6 +182,7 @@ def test_latest_restricted_evidence_revokes_prior_approval() -> None:
                 ),
                 LicenseEvidence(
                     license_evidence_id=uuid4(),
+                    decision_sequence=2,
                     document_version_id=version.document_version_id,
                     evidence_uri="https://example.invalid/revoked",
                     evidence_type="revocation",
@@ -232,6 +236,7 @@ def test_missing_required_permitted_operation_blocks_access() -> None:
         session.flush()
         session.add(
             LicenseEvidence(
+                decision_sequence=1,
                 document_version_id=version.document_version_id,
                 evidence_uri="https://example.invalid/incomplete",
                 evidence_type="terms",
