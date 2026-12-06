@@ -80,3 +80,7 @@ def test_revocation_migration_separates_evidence_write_and_version_validation() 
     assert "UPDATE document_versions" in text
     assert "ingestion_eligible = false" in text
     assert "CREATE CONSTRAINT TRIGGER enforce_hardened_rights_gate_version" not in text
+    assert (
+        "CREATE CONSTRAINT TRIGGER enforce_hardened_rights_gate_evidence"
+        in text.split("def downgrade()", maxsplit=1)[1]
+    )

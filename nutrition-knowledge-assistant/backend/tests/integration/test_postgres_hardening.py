@@ -22,7 +22,7 @@ from app.db.models import (
 from app.repositories.sqlalchemy import SqlAlchemyDocumentRepository
 
 DATABASE_URL = os.environ.get("NUTRITION_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="NUTRITION_TEST_DATABASE_URL is required")
+pytestmark = pytest.mark.postgres
 
 
 def test_postgres_has_extension_tables_and_hardening_objects() -> None:
@@ -90,6 +90,32 @@ def make_approved_graph(session: Session) -> tuple[Source, DocumentVersion]:
     return source, version
 
 
+@pytest.mark.parametrize("review_outcome", ["restricted", "forbidden", "inconclusive"])
+def test_negative_evidence_commits_and_revokes_version(review_outcome: str) -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        session.add(
+            LicenseEvidence(
+                document_version_id=version.document_version_id,
+                evidence_uri=f"ci:{review_outcome}",
+                evidence_type="revocation",
+                permitted_operations=[],
+                reviewer_role="ci",
+                reviewed_at=datetime.now(UTC) + timedelta(seconds=1),
+                review_outcome=review_outcome,
+            )
+        )
+        session.commit()
+        refreshed = session.get(DocumentVersion, version.document_version_id)
+        assert refreshed is not None
+        assert refreshed.ingestion_eligible is False
+        assert refreshed.is_active is False
+        assert not SqlAlchemyDocumentRepository(session).is_ingestion_allowed_for_version(
+            version.document_version_id
+        )
+
+
 def test_latest_negative_decision_revokes_and_old_approval_cannot_restore() -> None:
     engine = create_engine(DATABASE_URL)
     Base.metadata.create_all(engine)
@@ -109,7 +135,131 @@ def test_latest_negative_decision_revokes_and_old_approval_cannot_restore() -> N
             )
         )
         session.commit()
+        refreshed = session.get(DocumentVersion, version.document_version_id)
+        assert refreshed is not None
+        assert refreshed.ingestion_eligible is False
+        assert refreshed.is_active is False
         assert not repo.is_ingestion_allowed_for_version(version.document_version_id)
+
+
+@pytest.mark.parametrize(
+    "operations",
+    [
+        None,
+        "null",
+        "{}",
+        '"store"',
+        "1",
+        "true",
+        '["store", 1, "normalize", "embed", "retrieve", "cite"]',
+        '["store", "normalize", "embed", "retrieve"]',
+    ],
+)
+def test_invalid_permitted_operations_are_rejected_at_commit(operations: str | None) -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        operations_sql = "NULL" if operations is None else f"'{operations}'::jsonb"
+        session.execute(
+            text(
+                "UPDATE license_evidence SET permitted_operations = "
+                f"{operations_sql} WHERE document_version_id = :version_id"
+            ),
+            {"version_id": version.document_version_id},
+        )
+        session.commit()
+        refreshed = session.get(DocumentVersion, version.document_version_id)
+        assert refreshed is not None
+        assert refreshed.ingestion_eligible is False
+        assert refreshed.is_active is False
+
+
+def test_missing_evidence_is_rejected_by_deferred_trigger_on_commit() -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        source = Source(
+            name="Missing evidence",
+            authority="CI",
+            jurisdiction="none",
+            license_status="approved_for_kb",
+            license_evidence_url="ci:source",
+            license_reviewed_at=datetime.now(UTC),
+            ingestion_eligible=True,
+            eligibility_reason="CI",
+        )
+        document = Document(source=source, title="Missing", doc_type="fixture", language="en")
+        version = DocumentVersion(
+            document=document,
+            version_label="missing-v1",
+            content_hash="sha256:" + uuid4().hex,
+            license_status="approved_for_kb",
+            license_evidence_url="ci:version",
+            license_reviewed_at=datetime.now(UTC),
+            ingestion_eligible=True,
+            approval_status="approved",
+            is_active=True,
+            eligibility_reason="CI",
+        )
+        session.add_all([source, document, version])
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+
+def test_equal_timestamps_use_decision_sequence_tie_break() -> None:
+    engine = create_engine(DATABASE_URL)
+    reviewed_at = datetime.now(UTC)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        session.add(
+            LicenseEvidence(
+                document_version_id=version.document_version_id,
+                evidence_uri="ci:restricted-same-time",
+                evidence_type="revocation",
+                permitted_operations=[],
+                reviewer_role="ci",
+                reviewed_at=reviewed_at,
+                review_outcome="restricted",
+            )
+        )
+        session.commit()
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text(
+                    "UPDATE document_versions SET ingestion_eligible = true "
+                    "WHERE document_version_id = :version_id"
+                ),
+                {"version_id": version.document_version_id},
+            )
+            session.commit()
+
+
+def test_license_evidence_history_is_append_only() -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        evidence = session.scalar(
+            text(
+                "SELECT license_evidence_id FROM license_evidence "
+                "WHERE document_version_id = :version_id"
+            ),
+            {"version_id": version.document_version_id},
+        )
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text(
+                    "UPDATE license_evidence SET review_outcome = 'forbidden' "
+                    "WHERE license_evidence_id = :id"
+                ),
+                {"id": evidence},
+            )
+            session.commit()
+        session.rollback()
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text("DELETE FROM license_evidence WHERE license_evidence_id = :id"),
+                {"id": evidence},
+            )
+            session.commit()
 
 
 def test_immutability_and_synthetic_gate_are_database_enforced() -> None:
