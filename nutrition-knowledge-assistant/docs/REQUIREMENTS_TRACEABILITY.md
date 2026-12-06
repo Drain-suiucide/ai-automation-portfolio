@@ -90,4 +90,6 @@ This matrix maps every functional requirement (FR) and every acceptance criterio
 - Citation validity is a runtime hard gate; citation support and groundedness are evaluation metrics in the MVP per D-016.
 - A mapped stage is an ownership/dependency indication, not a claim that the stage is complete.
 - FR-032 is intentionally later than the MVP core because the PRD marks it Could; the data model keeps an extensible `FeedbackEvent`.
-
+- Stage 4 covers the source catalog, source/version rights metadata, `LicenseEvidence`, SQLAlchemy/Alembic persistence, repository gate, and Compose configuration; no real documents are ingested.
+- Stage 4.1 implements latest evidence evaluation, required operations, synthetic exclusion, provenance immutability, cross-source job validation, vector dimension checks, and PostgreSQL CI tests. PostgreSQL tests must be reported from CI only; local SQLite/offline SQL checks do not satisfy PostgreSQL validation.
+- PostgreSQL integration validation has not yet been confirmed by a completed CI run. Do not mark its acceptance criteria passed until the workflow result is available.

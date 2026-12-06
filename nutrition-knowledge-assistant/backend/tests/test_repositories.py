@@ -115,10 +115,12 @@ def test_approved_version_requires_approved_evidence_and_is_listed() -> None:
         session.flush()
         session.add(
             LicenseEvidence(
+                license_evidence_id=uuid4(),
+                decision_sequence=1,
                 document_version_id=version.document_version_id,
                 evidence_uri="https://example.invalid/version-rights",
                 evidence_type="terms",
-                permitted_operations=["store", "embed"],
+                permitted_operations=["store", "normalize", "embed", "retrieve", "cite"],
                 reviewer_role="test",
                 reviewed_at=datetime.now(UTC),
                 review_outcome="approved_for_kb",
@@ -130,6 +132,151 @@ def test_approved_version_requires_approved_evidence_and_is_listed() -> None:
         assert [item.document_version_id for item in repo.list_retrieval_versions()] == [
             version.document_version_id
         ]
+
+
+def test_latest_restricted_evidence_revokes_prior_approval() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    reviewed_at = datetime.now(UTC)
+    with Session(engine) as session:
+        candidate = source(
+            license_status="approved_for_kb",
+            license_evidence_url="https://example.invalid/source-rights",
+            license_reviewed_at=reviewed_at,
+            ingestion_eligible=True,
+        )
+        document = Document(
+            document_id=uuid4(),
+            source=candidate,
+            title="Document",
+            doc_type="fixture",
+            language="en",
+        )
+        version = DocumentVersion(
+            document_version_id=uuid4(),
+            document=document,
+            version_label="v1",
+            content_hash="sha256:" + "d" * 64,
+            license_status="approved_for_kb",
+            license_evidence_url="https://example.invalid/version-rights",
+            license_reviewed_at=reviewed_at,
+            ingestion_eligible=True,
+            approval_status="approved",
+            is_active=True,
+            eligibility_reason="test",
+        )
+        session.add_all([candidate, document, version])
+        session.flush()
+        session.add_all(
+            [
+                LicenseEvidence(
+                    license_evidence_id=uuid4(),
+                    decision_sequence=1,
+                    document_version_id=version.document_version_id,
+                    evidence_uri="https://example.invalid/approved",
+                    evidence_type="terms",
+                    permitted_operations=["store", "normalize", "embed", "retrieve", "cite"],
+                    reviewer_role="test",
+                    reviewed_at=reviewed_at,
+                    review_outcome="approved_for_kb",
+                ),
+                LicenseEvidence(
+                    license_evidence_id=uuid4(),
+                    decision_sequence=2,
+                    document_version_id=version.document_version_id,
+                    evidence_uri="https://example.invalid/revoked",
+                    evidence_type="revocation",
+                    permitted_operations=[],
+                    reviewer_role="test",
+                    reviewed_at=reviewed_at,
+                    review_outcome="restricted",
+                ),
+            ]
+        )
+        session.commit()
+        assert (
+            SqlAlchemyDocumentRepository(session).is_ingestion_allowed_for_version(
+                version.document_version_id
+            )
+            is False
+        )
+
+
+def test_missing_required_permitted_operation_blocks_access() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        candidate = source(
+            license_status="approved_for_kb",
+            license_evidence_url="https://example.invalid/source-rights",
+            license_reviewed_at=datetime.now(UTC),
+            ingestion_eligible=True,
+        )
+        document = Document(
+            document_id=uuid4(),
+            source=candidate,
+            title="Document",
+            doc_type="fixture",
+            language="en",
+        )
+        version = DocumentVersion(
+            document_version_id=uuid4(),
+            document=document,
+            version_label="v1",
+            content_hash="sha256:" + "e" * 64,
+            license_status="approved_for_kb",
+            license_evidence_url="https://example.invalid/version-rights",
+            license_reviewed_at=datetime.now(UTC),
+            ingestion_eligible=True,
+            approval_status="approved",
+            is_active=True,
+            eligibility_reason="test",
+        )
+        session.add_all([candidate, document, version])
+        session.flush()
+        session.add(
+            LicenseEvidence(
+                decision_sequence=1,
+                document_version_id=version.document_version_id,
+                evidence_uri="https://example.invalid/incomplete",
+                evidence_type="terms",
+                permitted_operations=["store", "normalize", "embed", "retrieve"],
+                reviewer_role="test",
+                reviewed_at=datetime.now(UTC),
+                review_outcome="approved_for_kb",
+            )
+        )
+        session.commit()
+        assert (
+            SqlAlchemyDocumentRepository(session).is_ingestion_allowed_for_version(
+                version.document_version_id
+            )
+            is False
+        )
+
+
+def test_synthetic_source_is_not_eligible_even_with_approved_metadata() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        candidate = source(
+            source_kind="synthetic_fixture",
+            synthetic_fixture=True,
+            license_status="approved_for_kb",
+            license_evidence_url="internal:synthetic",
+            license_reviewed_at=datetime.now(UTC),
+            ingestion_eligible=False,
+        )
+        session.add(candidate)
+        session.commit()
+        with pytest.raises(IngestionEligibilityError):
+            SqlAlchemyDocumentRepository(session).is_ingestion_allowed(
+                source_id=candidate.source_id,
+                license_status="approved_for_kb",
+                license_evidence_url="internal:synthetic",
+                license_reviewed_at=datetime.now(UTC),
+                synthetic_fixture=True,
+            )
 
 
 def test_inactive_version_is_stored_but_excluded() -> None:

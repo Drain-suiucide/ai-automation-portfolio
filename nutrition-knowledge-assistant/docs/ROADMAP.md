@@ -339,4 +339,13 @@ Stages are sequential unless dependencies explicitly allow parallelism (see `doc
 | 1 Project Setup | Complete (Agent 00) |
 | 2 Product Requirements | Complete (Agent 01) |
 | 3 Architecture | Complete (Agent 02; docs only) |
-
+| 4 Knowledge Sources + Database & Infrastructure | Complete (Agents 03/04) |
+| 4.1 Persistence & Licensing Hardening | Implemented; PostgreSQL CI validation pending (Agent 04) |
+| 5 Ingestion | Not started |
+| 6 Retrieval | Not started |
+| 7 Generation & Citations | Not started |
+| 8 Safety | Not started |
+| 9 API & Frontend | Not started |
+| 10 Evaluation | Not started |
+| 11 Deployment | Not started |
+| 12 Independent Audit | Not started |

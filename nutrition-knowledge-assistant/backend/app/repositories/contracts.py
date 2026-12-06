@@ -6,6 +6,8 @@ from uuid import UUID
 
 from app.db.models import Chunk, DocumentVersion
 
+REQUIRED_LICENSE_OPERATIONS = frozenset({"store", "normalize", "embed", "retrieve", "cite"})
+
 
 class IngestionEligibilityError(ValueError):
     """Raised when rights or provenance do not permit ingestion."""

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Chunk, DocumentVersion, LicenseEvidence, Source
-from app.repositories.contracts import IngestionEligibilityError
+from app.repositories.contracts import REQUIRED_LICENSE_OPERATIONS, IngestionEligibilityError
 
 
 class SqlAlchemyDocumentRepository:
@@ -49,14 +49,21 @@ class SqlAlchemyDocumentRepository:
         if version is None:
             raise IngestionEligibilityError("document_version_not_found")
         source = version.document.source if version.document is not None else None
-        evidence = self.session.scalar(
-            select(LicenseEvidence.license_evidence_id).where(
-                LicenseEvidence.document_version_id == document_version_id,
-                LicenseEvidence.review_outcome == "approved_for_kb",
+        latest_evidence = self.session.scalars(
+            select(LicenseEvidence)
+            .where(LicenseEvidence.document_version_id == document_version_id)
+            .order_by(
+                LicenseEvidence.decision_sequence.desc(),
             )
+            .limit(1)
+        ).first()
+        permitted_operations = (
+            set(latest_evidence.permitted_operations or []) if latest_evidence else set()
         )
         return bool(
             source
+            and not source.synthetic_fixture
+            and source.source_kind != "synthetic_fixture"
             and source.license_status == "approved_for_kb"
             and source.ingestion_eligible
             and source.license_evidence_url
@@ -64,31 +71,48 @@ class SqlAlchemyDocumentRepository:
             and version.license_status == "approved_for_kb"
             and version.license_evidence_url
             and version.license_reviewed_at
+            and latest_evidence is not None
+            and version.license_evidence_url == latest_evidence.evidence_uri
             and version.ingestion_eligible
             and version.approval_status == "approved"
             and version.is_active
             and not version.synthetic_fixture
-            and evidence
+            and latest_evidence is not None
+            and latest_evidence.review_outcome == "approved_for_kb"
+            and REQUIRED_LICENSE_OPERATIONS <= permitted_operations
         )
 
     def list_retrieval_versions(self) -> list[DocumentVersion]:
+        latest_evidence = (
+            select(LicenseEvidence.license_evidence_id)
+            .where(LicenseEvidence.document_version_id == DocumentVersion.document_version_id)
+            .order_by(
+                LicenseEvidence.decision_sequence.desc(),
+            )
+            .limit(1)
+            .correlate_except(LicenseEvidence)
+            .scalar_subquery()
+        )
         statement = (
             select(DocumentVersion)
             .join(DocumentVersion.document)
             .join(DocumentVersion.document.property.mapper.class_.source)
             .join(
                 LicenseEvidence,
-                LicenseEvidence.document_version_id == DocumentVersion.document_version_id,
+                LicenseEvidence.license_evidence_id == latest_evidence,
             )
             .where(
                 DocumentVersion.is_active.is_(True),
                 DocumentVersion.approval_status == "approved",
                 DocumentVersion.ingestion_eligible.is_(True),
                 DocumentVersion.synthetic_fixture.is_(False),
+                DocumentVersion.source_kind != "synthetic_fixture",
                 DocumentVersion.license_status == "approved_for_kb",
                 LicenseEvidence.review_outcome == "approved_for_kb",
                 Source.ingestion_eligible.is_(True),
                 Source.license_status == "approved_for_kb",
+                Source.synthetic_fixture.is_(False),
+                Source.source_kind != "synthetic_fixture",
             )
             .distinct()
         )

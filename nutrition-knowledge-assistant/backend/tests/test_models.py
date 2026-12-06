@@ -92,12 +92,24 @@ def test_document_version_requires_item_level_license_evidence_for_eligibility()
             session.commit()
 
 
-def test_license_evidence_is_attached_to_version_and_append_only() -> None:
+def test_license_evidence_metadata_has_version_sequence_constraint() -> None:
     evidence = LicenseEvidence.__table__
     assert "document_version_id" in evidence.c
     assert evidence.c.document_version_id.nullable is False
     assert "evidence_uri" in evidence.c
     assert "reviewed_at" in evidence.c
+    assert "decision_sequence" in evidence.c
+    assert evidence.c.decision_sequence.nullable is False
+    constraint = next(
+        constraint
+        for constraint in LicenseEvidence.__table__.constraints
+        if constraint.name == "uq_license_evidence_document_version_decision_sequence"
+    )
+    assert tuple(column.name for column in constraint.columns) == (
+        "document_version_id",
+        "decision_sequence",
+    )
+    assert str(evidence.c.permitted_operations.type).upper().startswith("JSONB")
     assert evidence.c.reviewed_at.nullable is False
 
 
@@ -146,6 +158,16 @@ def test_default_retrieval_index_covers_active_and_approved_versions() -> None:
         {"is_active", "approval_status", "ingestion_eligible"} <= columns
         for columns in index_columns.values()
     )
+
+
+def test_synthetic_source_constraints_are_declared() -> None:
+    names = {constraint.name for constraint in Source.__table__.constraints}
+    assert "ck_sources_source_synthetic_fixture_consistent" in names
+    assert "ck_sources_source_kind_synthetic_fixture_consistent" in names
+
+
+def test_document_version_has_source_kind_for_synthetic_consistency() -> None:
+    assert "source_kind" in DocumentVersion.__table__.c
 
 
 def test_license_evidence_review_timestamp_uses_timezone_aware_datetime() -> None:

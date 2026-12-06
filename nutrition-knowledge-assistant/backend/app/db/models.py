@@ -7,11 +7,13 @@ from uuid import UUID, uuid4
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
@@ -22,6 +24,7 @@ from sqlalchemy import (
 from sqlalchemy import (
     UUID as SAUUID,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -40,6 +43,15 @@ class Source(Base):
             "'unknown', 'review_required', 'approved_for_kb', 'restricted', 'forbidden'"
             ")",
             name="source_license_status_allowed",
+        ),
+        CheckConstraint(
+            "NOT synthetic_fixture OR (source_kind = 'synthetic_fixture' "
+            "AND NOT ingestion_eligible)",
+            name="source_synthetic_fixture_consistent",
+        ),
+        CheckConstraint(
+            "source_kind <> 'synthetic_fixture' OR synthetic_fixture",
+            name="source_kind_synthetic_fixture_consistent",
         ),
         Index("ix_sources_authority_jurisdiction", "authority", "jurisdiction"),
     )
@@ -121,6 +133,10 @@ class DocumentVersion(Base):
             "approval_status IN ('approved', 'pending', 'rejected')",
             name="document_versions_approval_status_allowed",
         ),
+        CheckConstraint(
+            "NOT synthetic_fixture OR source_kind = 'synthetic_fixture'",
+            name="document_versions_synthetic_source_kind_consistent",
+        ),
         Index(
             "ix_document_versions_retrieval_eligible",
             "is_active",
@@ -153,6 +169,7 @@ class DocumentVersion(Base):
     is_outdated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     synthetic_fixture: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_kind: Mapped[str] = mapped_column(String(64), nullable=False, default="candidate")
     population_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     topic_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     raw_uri: Mapped[str | None] = mapped_column(String(2048))
@@ -180,12 +197,22 @@ class LicenseEvidence(Base):
             name="license_evidence_review_outcome_allowed",
         ),
         Index(
-            "ix_license_evidence_document_version_reviewed", "document_version_id", "reviewed_at"
+            "ix_license_evidence_document_version_latest",
+            "document_version_id",
+            "decision_sequence",
+        ),
+        UniqueConstraint(
+            "document_version_id",
+            "decision_sequence",
+            name="uq_license_evidence_document_version_decision_sequence",
         ),
     )
 
     license_evidence_id: Mapped[UUID] = mapped_column(
         SAUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    decision_sequence: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), nullable=False
     )
     document_version_id: Mapped[UUID] = mapped_column(
         SAUUID(as_uuid=True),
@@ -195,7 +222,7 @@ class LicenseEvidence(Base):
     evidence_uri: Mapped[str] = mapped_column(String(2048), nullable=False)
     evidence_type: Mapped[str] = mapped_column(String(64), nullable=False)
     rights_holder: Mapped[str | None] = mapped_column(String(512))
-    permitted_operations: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    permitted_operations: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     reviewer_role: Mapped[str] = mapped_column(String(128), nullable=False)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     review_outcome: Mapped[str] = mapped_column(String(32), nullable=False)

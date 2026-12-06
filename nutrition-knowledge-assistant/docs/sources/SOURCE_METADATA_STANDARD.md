@@ -14,7 +14,7 @@
 | `canonical_url` | HTTPS URL | yes | Stable official entry point, not necessarily the acquired document URL |
 | `recommended` | boolean | yes | Curator recommendation for possible use; not eligibility |
 | `license_status` | enum | yes | `unknown`, `review_required`, `approved_for_kb`, `restricted`, `forbidden` |
-| `license_evidence_uri` | URI/string/null | yes | Pointer to retained legal evidence; null until reviewed |
+| `license_evidence_url` | URI/string/null | yes | Pointer to retained legal evidence; null until reviewed |
 | `license_reviewed_at` | timestamp/null | yes | Review time, not an inferred timestamp |
 | `reviewer_role` | string/null | yes | Role of reviewer; no invented personal identity |
 | `ingestion_eligible` | boolean | yes | Source-level coarse gate; must be false unless license approved; never sufficient by itself |
