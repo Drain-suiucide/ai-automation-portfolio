@@ -116,6 +116,40 @@ def test_negative_evidence_commits_and_revokes_version(review_outcome: str) -> N
         )
 
 
+def test_reapproval_does_not_reactivate_revoked_version() -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        session.add(
+            LicenseEvidence(
+                document_version_id=version.document_version_id,
+                evidence_uri="ci:revoked",
+                evidence_type="revocation",
+                permitted_operations=[],
+                reviewer_role="ci",
+                reviewed_at=datetime.now(UTC) + timedelta(seconds=1),
+                review_outcome="restricted",
+            )
+        )
+        session.commit()
+        session.add(
+            LicenseEvidence(
+                document_version_id=version.document_version_id,
+                evidence_uri="ci:reapproved",
+                evidence_type="terms",
+                permitted_operations=["store", "normalize", "embed", "retrieve", "cite"],
+                reviewer_role="ci",
+                reviewed_at=datetime.now(UTC) + timedelta(seconds=2),
+                review_outcome="approved_for_kb",
+            )
+        )
+        session.commit()
+        refreshed = session.get(DocumentVersion, version.document_version_id)
+        assert refreshed is not None
+        assert refreshed.ingestion_eligible is False
+        assert refreshed.is_active is False
+
+
 def test_latest_negative_decision_revokes_and_old_approval_cannot_restore() -> None:
     engine = create_engine(DATABASE_URL)
     Base.metadata.create_all(engine)
@@ -151,7 +185,13 @@ def test_latest_negative_decision_revokes_and_old_approval_cannot_restore() -> N
         '"store"',
         "1",
         "true",
+        "[]",
         '["store", 1, "normalize", "embed", "retrieve", "cite"]',
+        '["store", "normalize", "embed", "retrieve"]',
+        '["normalize", "embed", "retrieve", "cite"]',
+        '["store", "embed", "retrieve", "cite"]',
+        '["store", "normalize", "retrieve", "cite"]',
+        '["store", "normalize", "embed", "cite"]',
         '["store", "normalize", "embed", "retrieve"]',
     ],
 )
@@ -260,6 +300,50 @@ def test_license_evidence_history_is_append_only() -> None:
                 {"id": evidence},
             )
             session.commit()
+
+
+def test_duplicate_decision_sequence_is_rejected() -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text(
+                    "INSERT INTO license_evidence "
+                    "(license_evidence_id, decision_sequence, document_version_id, evidence_uri, "
+                    "evidence_type, permitted_operations, reviewer_role, reviewed_at, "
+                    "review_outcome) "
+                    "VALUES (gen_random_uuid(), 1, :version_id, 'ci:duplicate', 'terms', "
+                    '\'["store","normalize","embed","retrieve","cite"]\'::jsonb, '
+                    "'ci', now(), 'approved_for_kb')"
+                ),
+                {"version_id": version.document_version_id},
+            )
+            session.commit()
+
+
+def test_failed_evidence_write_rolls_back_without_revoking_existing_access() -> None:
+    engine = create_engine(DATABASE_URL)
+    with Session(engine) as session:
+        _, version = make_approved_graph(session)
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text(
+                    "INSERT INTO license_evidence "
+                    "(license_evidence_id, decision_sequence, document_version_id, evidence_uri, "
+                    "evidence_type, permitted_operations, reviewer_role, reviewed_at, "
+                    "review_outcome) "
+                    "VALUES (gen_random_uuid(), 1, :version_id, 'ci:duplicate', 'terms', "
+                    "'[]'::jsonb, 'ci', now(), 'approved_for_kb')"
+                ),
+                {"version_id": version.document_version_id},
+            )
+            session.commit()
+        session.rollback()
+        refreshed = session.get(DocumentVersion, version.document_version_id)
+        assert refreshed is not None
+        assert refreshed.ingestion_eligible is True
+        assert refreshed.is_active is True
 
 
 def test_immutability_and_synthetic_gate_are_database_enforced() -> None:
