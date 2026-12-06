@@ -6,6 +6,9 @@ MIGRATION_0002 = (
 MIGRATION_0003 = (
     Path(__file__).parents[1] / "alembic" / "versions" / "0003_license_evidence_jsonb_sequence.py"
 )
+MIGRATION_0004 = (
+    Path(__file__).parents[1] / "alembic" / "versions" / "0004_revocation_write_path.py"
+)
 
 
 def test_hardening_migration_has_latest_rights_and_immutability_triggers() -> None:
@@ -67,3 +70,13 @@ def test_migration_downgrade_preserves_vector_extension_and_0002_function() -> N
     assert "DROP EXTENSION" not in downgrade
     assert "DROP FUNCTION IF EXISTS enforce_hardened_rights_gate()" not in downgrade
     assert "CREATE OR REPLACE FUNCTION enforce_hardened_rights_gate()" in downgrade
+
+
+def test_revocation_migration_separates_evidence_write_and_version_validation() -> None:
+    text = MIGRATION_0004.read_text(encoding="utf-8")
+
+    assert "DROP TRIGGER IF EXISTS enforce_hardened_rights_gate_evidence" in text
+    assert "revoke_ineligible_version_after_evidence_change" in text
+    assert "UPDATE document_versions" in text
+    assert "ingestion_eligible = false" in text
+    assert "CREATE CONSTRAINT TRIGGER enforce_hardened_rights_gate_version" not in text
