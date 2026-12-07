@@ -11,6 +11,26 @@ MIGRATION_0004 = (
 )
 
 
+def test_initial_rights_migration_uses_json_compatible_operation_helper() -> None:
+    text = MIGRATION_0002.read_text(encoding="utf-8")
+
+    assert "license_operations_satisfy_json(p_operations json)" in text
+    assert "jsonb_typeof(operation_value)" in text
+    assert "jsonb_array_elements(operation_value)" in text
+    assert "license_operations_satisfy_json(latest.permitted_operations)" in text
+    assert "latest.permitted_operations ?&" not in text
+
+
+def test_initial_rights_migration_downgrade_removes_helper_after_dependents() -> None:
+    text = MIGRATION_0002.read_text(encoding="utf-8")
+    downgrade = text.split("def downgrade()", maxsplit=1)[1]
+
+    assert "DROP FUNCTION IF EXISTS license_operations_satisfy_json(json)" in downgrade
+    latest_drop = downgrade.index("DROP FUNCTION IF EXISTS latest_license_evidence_is_eligible")
+    helper_drop = downgrade.index("DROP FUNCTION IF EXISTS license_operations_satisfy_json")
+    assert latest_drop < helper_drop
+
+
 def test_hardening_migration_has_latest_rights_and_immutability_triggers() -> None:
     text = MIGRATION_0002.read_text(encoding="utf-8")
     for marker in (
@@ -80,3 +100,6 @@ def test_revocation_migration_separates_evidence_write_and_version_validation() 
     assert "UPDATE document_versions" in text
     assert "ingestion_eligible = false" in text
     assert "CREATE CONSTRAINT TRIGGER enforce_hardened_rights_gate_version" not in text
+    assert "CREATE CONSTRAINT TRIGGER enforce_hardened_rights_gate_evidence" in text.split(
+        "def downgrade()", maxsplit=1
+    )[1]

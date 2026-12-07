@@ -13,9 +13,6 @@ down_revision: str | None = "0001_initial_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-REQUIRED_OPERATIONS = "ARRAY['store', 'normalize', 'embed', 'retrieve', 'cite']::jsonb"
-
-
 def upgrade() -> None:
     op.execute(
         """
@@ -55,6 +52,35 @@ def upgrade() -> None:
 
     op.execute(
         """
+        CREATE OR REPLACE FUNCTION license_operations_satisfy_json(p_operations json)
+        RETURNS boolean
+        LANGUAGE plpgsql
+        IMMUTABLE
+        AS $$
+        DECLARE
+          operation_value jsonb;
+          operation_item jsonb;
+        BEGIN
+          IF p_operations IS NULL THEN
+            RETURN false;
+          END IF;
+          operation_value := p_operations::jsonb;
+          IF jsonb_typeof(operation_value) IS DISTINCT FROM 'array' THEN
+            RETURN false;
+          END IF;
+          FOR operation_item IN SELECT value FROM jsonb_array_elements(operation_value)
+          LOOP
+            IF jsonb_typeof(operation_item) IS DISTINCT FROM 'string' THEN
+              RETURN false;
+            END IF;
+          END LOOP;
+          RETURN operation_value ?& ARRAY['store', 'normalize', 'embed', 'retrieve', 'cite'];
+        END;
+        $$
+        """
+    )
+    op.execute(
+        """
         CREATE OR REPLACE FUNCTION latest_license_evidence_is_eligible(p_version_id uuid)
         RETURNS boolean LANGUAGE sql STABLE AS $$
           WITH latest AS (
@@ -66,7 +92,7 @@ def upgrade() -> None:
           SELECT EXISTS (
             SELECT 1 FROM latest le
             WHERE le.review_outcome = 'approved_for_kb'
-              AND (le.permitted_operations ?& ARRAY['store','normalize','embed','retrieve','cite'])
+              AND license_operations_satisfy_json(le.permitted_operations)
           )
         $$
         """
@@ -84,7 +110,7 @@ def upgrade() -> None:
           END IF;
           SELECT d.source_id INTO source_id_value FROM document_versions dv JOIN documents d ON d.document_id=dv.document_id WHERE dv.document_version_id=version_id;
           SELECT le.* INTO latest FROM license_evidence le WHERE le.document_version_id=version_id ORDER BY le.reviewed_at DESC, le.license_evidence_id DESC LIMIT 1;
-          IF EXISTS (SELECT 1 FROM document_versions dv JOIN documents d ON d.document_id=dv.document_id JOIN sources s ON s.source_id=d.source_id WHERE dv.document_version_id=version_id AND dv.ingestion_eligible AND (dv.synthetic_fixture OR dv.source_kind='synthetic_fixture' OR s.synthetic_fixture OR s.source_kind='synthetic_fixture' OR s.license_status IS DISTINCT FROM 'approved_for_kb' OR NOT s.ingestion_eligible OR dv.license_status IS DISTINCT FROM 'approved_for_kb' OR dv.license_evidence_url IS NULL OR latest IS NULL OR latest.review_outcome IS DISTINCT FROM 'approved_for_kb' OR latest.permitted_operations IS NULL OR NOT (latest.permitted_operations ?& ARRAY['store','normalize','embed','retrieve','cite']))) THEN
+          IF EXISTS (SELECT 1 FROM document_versions dv JOIN documents d ON d.document_id=dv.document_id JOIN sources s ON s.source_id=d.source_id WHERE dv.document_version_id=version_id AND dv.ingestion_eligible AND (dv.synthetic_fixture OR dv.source_kind='synthetic_fixture' OR s.synthetic_fixture OR s.source_kind='synthetic_fixture' OR s.license_status IS DISTINCT FROM 'approved_for_kb' OR NOT s.ingestion_eligible OR dv.license_status IS DISTINCT FROM 'approved_for_kb' OR dv.license_evidence_url IS NULL OR latest IS NULL OR latest.review_outcome IS DISTINCT FROM 'approved_for_kb' OR latest.permitted_operations IS NULL OR NOT license_operations_satisfy_json(latest.permitted_operations))) THEN
             RAISE EXCEPTION 'latest rights decision or permitted operations do not authorize ingestion';
           END IF;
           RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -177,6 +203,7 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS enforce_hardened_rights_gate_evidence ON license_evidence")
     op.execute("DROP FUNCTION IF EXISTS enforce_hardened_rights_gate()")
     op.execute("DROP FUNCTION IF EXISTS latest_license_evidence_is_eligible(uuid)")
+    op.execute("DROP FUNCTION IF EXISTS license_operations_satisfy_json(json)")
     op.drop_index("ix_license_evidence_document_version_latest", table_name="license_evidence")
     op.drop_constraint(
         "ck_document_versions_synthetic_source_kind_consistent", "document_versions", type_="check"
