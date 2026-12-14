@@ -21,6 +21,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["postgres: requires a disposable PostgreSQL database"]
 
 [tool.ruff]
 line-length = 100
